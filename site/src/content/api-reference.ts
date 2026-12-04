@@ -194,6 +194,12 @@ export function apiReference(root: string): string {
     return [`${head}${note ? ` - ${note}` : ''}`, ...body].join('\n')
   }
 
+  // A type parameter as written, with its constraint and default: `T extends string`.
+  const typeParam = (t: ts.TypeParameter) => {
+    const decl = t.getSymbol()?.declarations?.[0]
+    return decl ? track(clean(decl.getText())) : checker.typeToString(t)
+  }
+
   const components: string[] = []
   const functions: string[] = []
   const constants: string[] = []
@@ -234,7 +240,7 @@ export function apiReference(root: string): string {
     if (isComponent) {
       const sig = sigs[0]
       const params = sig.getTypeParameters() ?? []
-      const generic = params.length ? `<${params.map((t) => checker.typeToString(t)).join(', ')}>` : ''
+      const generic = params.length ? `<${params.map(typeParam).join(', ')}>` : ''
       const param = sig.getParameters()[0]
       let body: string[] = []
       if (param) {
@@ -276,7 +282,7 @@ export function apiReference(root: string): string {
     if (!decl) return ''
     const typeParams =
       (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) && decl.typeParameters
-        ? `<${decl.typeParameters.map((p) => p.name.getText()).join(', ')}>`
+        ? `<${decl.typeParameters.map((p) => track(clean(p.getText()))).join(', ')}>`
         : ''
     const type = checker.getDeclaredTypeOfSymbol(real)
     // A helper's own comment may be the file's header; it gets the note only.

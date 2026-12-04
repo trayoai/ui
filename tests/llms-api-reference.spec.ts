@@ -109,6 +109,10 @@ describe('llms.txt API reference', () => {
     expect(block(ref, 'BrandSlot')).toContain('cssVar: `--brand-${string}`')
   })
 
+  it('keeps a type parameter\'s constraint', () => {
+    expect(ref).toMatch(/^DialectOption<A extends DialectAxis> = /m)
+  })
+
   it('carries the one-line JSDoc', () => {
     expect(block(ref, 'Surface')).toMatch(/The elevated card surface/)
   })
