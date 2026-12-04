@@ -290,6 +290,10 @@ export function apiReference(root: string): string {
     if (ts.isInterfaceDeclaration(decl) || (ts.isTypeAliasDeclaration(decl) && ts.isTypeLiteralNode(decl.type))) {
       return entry(`${name}${typeParams}`, text, propsLines(type, throughDecl(decl), decl))
     }
+    if (ts.isTypeAliasDeclaration(decl) && ts.isMappedTypeNode(decl.type)) {
+      // `{ [A in Axis]?: Option<A> }`: the keys and their values, worked out.
+      return entry(`${name}${typeParams}`, text, type.getProperties().map((p) => propLine(p, decl)))
+    }
     let value = ts.isTypeAliasDeclaration(decl)
       ? clean(checker.typeToString(type, decl, FORMAT | ts.TypeFormatFlags.InTypeAlias))
       : name

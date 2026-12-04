@@ -110,7 +110,15 @@ describe('llms.txt API reference', () => {
   })
 
   it('keeps a type parameter\'s constraint', () => {
-    expect(ref).toMatch(/^DialectOption<A extends DialectAxis> = /m)
+    expect(ref).toMatch(/^SegmentedControl<T extends string = string>/m)
+    expect(ref).toMatch(/^SegmentedControlOption<T extends string = string>/m)
+  })
+
+  it('works out a mapped type into its keys and values (Dialect)', () => {
+    const dialect = block(ref, 'Dialect')
+    for (const axis of ['button', 'table', 'card', 'callout', 'tile']) {
+      expect(dialect).toMatch(new RegExp(`^ {2}${axis}\\?: "`, 'm'))
+    }
   })
 
   it('carries the one-line JSDoc', () => {
