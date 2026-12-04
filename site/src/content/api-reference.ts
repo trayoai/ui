@@ -116,7 +116,10 @@ export function apiReference(root: string): string {
     // when the reader can look the alias up.
     const nn = checker.getNonNullableType(type)
     const alias = nn.aliasSymbol
-    if (alias && !nn.aliasTypeArguments && exported.has(alias.getName())) {
+    // Compared by symbol: a private alias can share an exported name (Card's
+    // own `Surface` union is not the Surface component).
+    const named = alias && exported.get(alias.getName())
+    if (alias && !nn.aliasTypeArguments && named && target(named) === alias) {
       return alias.getName() + (hasNull ? ' | null' : '') + (hasUndefined ? ' | undefined' : '')
     }
     return track(clean([...new Set(out)].join(' | ')))
@@ -337,7 +340,8 @@ export function apiReference(root: string): string {
 // Names as a reader would write them: no `React.` or `import("...")` prefixes,
 // one line, ASCII only (llms.txt is served as plain text).
 function clean(s: string): string {
-  return plain(
+  // Backticks stay: in a type they are a template literal.
+  return ascii(
     s
       .replace(/import\("[^"]*"\)\./g, '')
       .replace(/\bReact\./g, '')
@@ -350,8 +354,11 @@ function clean(s: string): string {
 }
 
 function plain(s: string): string {
+  return ascii(s.replace(/`/g, ''))
+}
+
+function ascii(s: string): string {
   return s
-    .replace(/`/g, '')
     .replace(/[—–]/g, '-')
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')

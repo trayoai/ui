@@ -99,6 +99,16 @@ describe('llms.txt API reference', () => {
     expect(ref).not.toMatch(/<;|;\s*>|;\s*,/)
   })
 
+  it('spells out a private union that shares a name with an export', () => {
+    // card.tsx has its own `type Surface = 'card' | ...`, not the Surface component.
+    const surface = block(ref, 'Card').match(/^ {2}surface\?: (.*)$/m)?.[1] ?? ''
+    for (const v of ['card', 'well', 'row', 'shell']) expect(surface).toContain(`"${v}"`)
+  })
+
+  it('keeps a template literal type a template literal', () => {
+    expect(block(ref, 'BrandSlot')).toContain('cssVar: `--brand-${string}`')
+  })
+
   it('carries the one-line JSDoc', () => {
     expect(block(ref, 'Surface')).toMatch(/The elevated card surface/)
   })
@@ -134,16 +144,23 @@ describe('llms.txt API reference', () => {
       'ReadonlyArray', 'HTMLElement', 'HTMLDivElement', 'HTMLInputElement',
       'HTMLButtonElement', 'Element', 'Document', 'MouseEvent', 'KeyboardEvent',
       'ChangeEvent', 'Dispatch', 'SetStateAction', 'Ref', 'RefObject', 'JSX',
-      'T', 'K', 'V', 'React', 'ElementType', 'Exclude', 'Extract', 'NonNullable',
+      'T', 'K', 'V', 'A', 'P', 'React', 'ElementType', 'Exclude', 'Extract', 'NonNullable',
       'ComponentType', 'FC', 'Context', 'Provider', 'Consumer', 'ProviderProps',
-      'MouseEventHandler', 'ComponentPropsWithoutRef', 'RefAttributes', 'HTMLAttributes'
+      'MouseEventHandler', 'ComponentPropsWithoutRef', 'RefAttributes', 'HTMLAttributes',
+      // class-variance-authority and clsx, which the kit's install line adds.
+      'VariantProps', 'ClassValue'
     ])
     const unknown = new Set<string>()
     for (const line of ref.split('\n')) {
-      // Prop and field lines: `  name?: Type  doc` -> the Type part.
-      const m = line.match(/^ {2}[\w$]+\??: (.*?)(?: {2}.*)?$/)
+      // The type part of every kind of line: `  name?: Type  doc`, a `+` line,
+      // a signature, a constant, an alias. Doc text follows two spaces.
+      const m =
+        line.match(/^ {2}[\w$.]+\??: (.*?)(?: {2}.*)?$/) ??
+        line.match(/^ {2}\+ (.*)$/) ??
+        line.match(/^[\w$.]+(?:<[^>]*>)?(?:\(| = |: | {2}\+ )(.*?)(?: {2}.*)?$/)
       if (!m) continue
-      for (const id of m[1].replace(/"[^"]*"|'[^']*'/g, '').match(/\b[A-Z]\w*/g) ?? []) {
+      // `DialogPrimitive.Root`: the namespace is the name to know, not `Root`.
+      for (const id of m[1].replace(/"[^"]*"|'[^']*'/g, '').match(/(?<![.\w])[A-Z]\w*/g) ?? []) {
         if (!listed.has(id) && !builtins.has(id) && !id.includes('Primitive')) unknown.add(id)
       }
     }
