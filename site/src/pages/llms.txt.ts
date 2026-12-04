@@ -8,6 +8,14 @@ import {
   SITE,
   VENDOR_DIR,
 } from '../content/kit'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { apiReference } from '../content/api-reference'
+
+// The build runs from site/; the library is one level up.
+const ROOT = existsSync(resolve(process.cwd(), 'src/index.ts'))
+  ? process.cwd()
+  : resolve(process.cwd(), '..')
 
 /**
  * /llms.txt — the agent-facing doc.
@@ -110,7 +118,8 @@ ${INVENTORY.map((r) => `- ${r.group}: ${r.items}`).join('\n')}
 - ${SITE}/demo              every component rendered, light and dark
 - ${SITE}/trayo-ui.tar.gz   the source as a tarball (no-npx fallback)
 - https://github.com/${REPO}  the repo; README.md and AGENTS.md ride along in the copy
-`
+
+${apiReference(ROOT)}`
 
   // Cloudflare serves the prerendered .txt by extension and drops the charset
   // from this header, so the file itself is kept ASCII-only (see `plain`) and a
