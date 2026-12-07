@@ -4,6 +4,13 @@
 /llms.txt
   Content-Type: text/plain; charset=utf-8
 
+/llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+
+# The API reference files /llms.txt links to, one per group of components.
+/api/*
+  Content-Type: text/markdown; charset=utf-8
+
 # The fallback faces the library loads by default (see src/lib/placeholder-faces.ts).
 # A versioned path whose files never change, so browsers may keep them for a year;
 # a new set ships as /faces/v2/ instead of overwriting these. CORS is open so an

@@ -30,7 +30,7 @@ const TYPE_MAX = 140
 // Props every component takes that a reader does not need told about.
 const OBVIOUS = new Set(['className'])
 
-export function apiReference(root: string): string {
+function collect(root: string): ApiEntry[] {
   const srcDir = resolve(root, 'src') + sep
   const indexPath = resolve(root, 'src/index.ts')
   const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
@@ -200,10 +200,11 @@ export function apiReference(root: string): string {
     return decl ? track(clean(decl.getText())) : checker.typeToString(t)
   }
 
-  const components: string[] = []
-  const functions: string[] = []
-  const constants: string[] = []
-  const types: string[] = []
+  const entries: ApiEntry[] = []
+  const fileOf = (node: ts.Node) => resolve(node.getSourceFile().fileName).slice(srcDir.length).split(sep).join('/')
+  const add = (kind: ApiKind, name: string, node: ts.Node, text: string) => {
+    if (text) entries.push({ kind, name, file: fileOf(node), text })
+  }
   // Props types already shown as a component's props.
   const shownProps = new Set<string>()
 
@@ -250,7 +251,7 @@ export function apiReference(root: string): string {
         if (annotation && ts.isTypeReferenceNode(annotation)) shownProps.add(annotation.typeName.getText())
         body = propsLines(pType, annotation ? throughNode(annotation) : throughType(pType), pDecl ?? decl)
       }
-      components.push(entry(`${name}${generic}`, doc(real, DOC_MAX), body))
+      add('component', name, decl, entry(`${name}${generic}`, doc(real, DOC_MAX), body))
       continue
     }
 
@@ -263,7 +264,7 @@ export function apiReference(root: string): string {
         const s = checker.getTypeOfSymbolAtLocation(p, decl).getCallSignatures()[0]
         if (s) lines.push(`  ${signature(`.${p.getName()}`, s)}`)
       }
-      functions.push(lines.join('\n'))
+      add('function', name, decl, lines.join('\n'))
       continue
     }
 
@@ -274,7 +275,7 @@ export function apiReference(root: string): string {
       text = keys.length ? `{ ${keys.join(', ')} }` : text
     }
     const note = doc(real, DOC_MAX)
-    constants.push(`${name}: ${text}${note ? `  ${note}` : ''}`)
+    add('constant', name, decl, `${name}: ${text}${note ? `  ${note}` : ''}`)
   }
 
   const typeEntry = (name: string, real: ts.Symbol, note = '') => {
@@ -310,40 +311,73 @@ export function apiReference(root: string): string {
     const real = target(sym)
     if (!(real.flags & ts.SymbolFlags.Type) || real.flags & ts.SymbolFlags.Value) continue
     if (shownProps.has(name) && /Props$/.test(name)) continue
-    const out = typeEntry(name, real)
-    if (out) types.push(out)
+    if (real.declarations?.[0]) add('type', name, real.declarations[0], typeEntry(name, real))
   }
 
   // Unexported types the entries above use, until none is left unlisted.
-  const helpers: string[] = []
   const done = new Set<string>()
   for (let pending = [...referenced]; pending.length; pending = [...referenced].filter((n) => !done.has(n))) {
     for (const name of pending) {
       done.add(name)
-      const out = typeEntry(name, unexported.get(name)!, '(used above; not exported)')
-      if (out) helpers.push(out)
+      const sym = unexported.get(name)!
+      if (sym.declarations?.[0]) add('helper', name, sym.declarations[0], typeEntry(name, sym, '(not exported)'))
     }
   }
 
-  const sections: [string, string[]][] = [
-    ['Components', components],
-    ['Functions and hooks', functions],
-    ['Types', [...types, ...helpers]],
-    ['Constants', constants]
-  ]
+  return entries
+}
 
+export type ApiKind = 'component' | 'function' | 'type' | 'helper' | 'constant'
+
+/** One entry of the reference: a header line and its indented body. */
+export interface ApiEntry {
+  kind: ApiKind
+  name: string
+  /** The source file it is declared in, relative to src/. */
+  file: string
+  text: string
+}
+
+const SECTIONS: [string, ApiKind[]][] = [
+  ['Components', ['component']],
+  ['Functions and hooks', ['function']],
+  ['Types', ['type', 'helper']],
+  ['Constants', ['constant']]
+]
+
+/** Entries under `### Components` / `### Functions and hooks` / ... headings. */
+export function renderSections(entries: ApiEntry[], level = '###'): string[] {
+  return SECTIONS.flatMap(([title, kinds]) => {
+    const lines = entries.filter((e) => kinds.includes(e.kind)).map((e) => e.text)
+    return lines.length ? [`${level} ${title}`, '', ...lines, ''] : []
+  })
+}
+
+export const READING_NOTE = [
+  "Every name is exported from './trayo-ui' (types with `import type { Column, PersonLike }",
+  "from './trayo-ui'`). A component lists its own props, one per line (`?` = optional;",
+  'className is accepted everywhere). A `+` line names what the rest of its props pass',
+  "through to: an HTML element's attributes (`ComponentProps<'div'>`) or a Radix primitive's",
+  'props. `(not exported)` marks a type you meet in a signature but cannot import.'
+]
+
+// The TypeScript program is the slow part; every page of the site build asks.
+const cache = new Map<string, ApiEntry[]>()
+export function apiEntries(root: string): ApiEntry[] {
+  let out = cache.get(root)
+  if (!out) cache.set(root, (out = collect(root)))
+  return out
+}
+
+/** The whole reference as one section (llms-full.txt). */
+export function apiReference(root: string): string {
   return [
     '## API reference',
     '',
-    "Generated from the TypeScript types of src/index.ts. Every name below is exported from",
-    "'./trayo-ui' (the Types with `import type { Column, PersonLike } from './trayo-ui'`).",
-    'Each component lists its own props, one per line (`?` = optional; className is',
-    "accepted everywhere). A `+` line names what the rest of its props pass through to: an",
-    "HTML element's attributes (`ComponentProps<'div'>`) or a Radix primitive's props.",
+    'Generated from the TypeScript types of src/index.ts.',
+    ...READING_NOTE,
     '',
-    ...sections
-      .filter(([, lines]) => lines.length)
-      .flatMap(([title, lines]) => [`### ${title}`, '', ...lines, ''])
+    ...renderSections(apiEntries(root))
   ].join('\n')
 }
 

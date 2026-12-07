@@ -45,6 +45,13 @@ jobs:
           for f in trayo-ui/index.ts trayo-ui/styles/trayo-ui.css trayo-ui/styles/fonts/OFL.txt trayo-ui/README.md trayo-ui/AGENTS.md; do
             grep -qx "$f" <<<"$contents" || { echo "tarball is missing $f"; exit 1; }
           done
+      - name: Check every reference file llms.txt links to was built
+        run: |
+          urls="$(grep -oE 'https://ui\.trayo\.ai/(api/[a-z-]+\.md|llms-full\.txt)' site/dist/llms.txt | sort -u)"
+          test -n "$urls" || { echo "llms.txt links no reference files"; exit 1; }
+          for u in $urls; do
+            test -s "site/dist/${u#https://ui.trayo.ai/}" || { echo "llms.txt links $u, which the build did not produce"; exit 1; }
+          done
       - name: Check the published faces
         run: test "$(ls site/dist/faces/v1/*.png | wc -l)" -eq 50
 
